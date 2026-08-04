@@ -1,0 +1,115 @@
+# 场景：SSO 认证全流程（注册 -> 登录 -> 校验登录态 -> 登出）
+# 注意：registerUser 会真实创建用户到 GAC+本地库+发MQ，跑前把 email 改成一次性测试邮箱，重复跑建议改邮箱或先注销
+# 用法: go run ./cmd/apitest -scene scenarios/sso-login.yml
+base: http://172.16.130.5:8003
+
+vars:
+  email: hosea1021@qq.com
+  password: he4112043
+  clientIp: 127.0.0.1
+  login_email: hosea1021@qq.com
+  login_password: he4112043
+
+steps:
+  # ---- 注册 ----
+  - name: 注册新用户
+    method: POST
+    path: /sso/register
+    body:
+      lastname: Apitest
+      firstname: Sso
+      country: CN
+      isSubscribe: 0
+      email: "{{email}}"
+      password: "{{password}}"
+      source: apitest
+    status: 200
+    expect:
+      code: 200
+
+  - name: 重复注册同一邮箱返回业务错误
+    method: POST
+    path: /sso/register
+    body:
+      lastname: Apitest
+      firstname: Sso
+      country: CN
+      email: "{{email}}"
+      password: "{{password}}"
+    expect:
+      code:
+        ne: 200
+
+  # ---- 登录 ----
+  - name: 正确账号密码登录
+    method: POST
+    path: /sso/doLogin
+    body:
+      userName: "{{login_email}}"
+      password: "{{login_password}}"
+      clientIp: "{{clientIp}}"
+      acceptLanguage: en
+      deviceType: web
+      osName: linux
+    status: 200
+    expect:
+      code: 200
+      data.tokenValue:
+        not_empty: true
+        type: string
+    save:
+      data.tokenValue: token
+
+  - name: 错误密码登录返回业务错误
+    method: POST
+    path: /sso/doLogin
+    body:
+      userName: "{{email}}"
+      password: wrong-password
+      clientIp: "{{clientIp}}"
+      acceptLanguage: en
+      deviceType: web
+    expect:
+      code:
+        ne: 200
+
+  - name: 缺少必填字段登录返回400
+    method: POST
+    path: /sso/doLogin
+    body:
+      userName: "{{email}}"
+    status: 400
+
+  # ---- 校验登录态 ----
+  - name: 用登录返回的token校验登录态
+    method: GET
+    path: /sso/checkLogin
+    query:
+      tokenValue: "{{token}}"
+    status: 200
+    expect:
+      code: 200
+      data.userInfo:
+        type: object
+      data.userInfo.email: "{{login_email}}"
+      data.userInfo.id:
+        gt: 0
+
+  # ---- 登出 ----
+  - name: 登出后token失效
+    method: GET
+    path: /sso/logout
+    query:
+      tokenValue: "{{token}}"
+    status: 200
+    expect:
+      code: 200
+
+  - name: 登出后再次校验登录态返回401
+    method: GET
+    path: /sso/checkLogin
+    query:
+      tokenValue: "{{token}}"
+    status: 401
+    expect:
+      code: 401

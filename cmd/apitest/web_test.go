@@ -1,0 +1,197 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/hosea3000/apitest/internal/apitest"
+)
+
+func TestWebListsOnlyScenarioFilesAndRejectsTraversal(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "case.yml"), []byte("steps: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("ignore"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "nested"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "nested", "case.yaml"), []byte("steps: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	handler := newWebHandler(dir)
+	listResponse := httptest.NewRecorder()
+	handler.ServeHTTP(listResponse, httptest.NewRequest(http.MethodGet, "/api/scenarios", nil))
+	if listResponse.Code != http.StatusOK {
+		t.Fatalf("list status = %d, want 200", listResponse.Code)
+	}
+	var listed struct {
+		Scenarios []string `json:"scenarios"`
+	}
+	if err := json.Unmarshal(listResponse.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"case.yml", "nested/case.yaml"}
+	if len(listed.Scenarios) != len(want) || listed.Scenarios[0] != want[0] || listed.Scenarios[1] != want[1] {
+		t.Fatalf("scenarios = %#v, want %#v", listed.Scenarios, want)
+	}
+
+	traversalResponse := httptest.NewRecorder()
+	handler.ServeHTTP(traversalResponse, httptest.NewRequest(http.MethodGet, "/api/scenarios/%2e%2e%2fnotes.txt", nil))
+	if traversalResponse.Code < 400 || traversalResponse.Code >= 500 {
+		t.Fatalf("traversal status = %d, want 4xx", traversalResponse.Code)
+	}
+}
+
+func TestWebReadsAndRunsNestedScenario(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer target.Close()
+
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "smoke"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	scene := "base: http://127.0.0.1:1\nsteps:\n  - name: nested\n    path: /check\n    status: 200\n    expect:\n      ok: true\n"
+	if err := os.WriteFile(filepath.Join(dir, "smoke", "case.yml"), []byte(scene), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	handler := newWebHandler(dir)
+	detailResponse := httptest.NewRecorder()
+	handler.ServeHTTP(detailResponse, httptest.NewRequest(http.MethodGet, "/api/scenarios/smoke%2Fcase.yml", nil))
+	if detailResponse.Code != http.StatusOK {
+		t.Fatalf("detail status = %d, body=%s", detailResponse.Code, detailResponse.Body.String())
+	}
+
+	runResponse := httptest.NewRecorder()
+	body := []byte(`{"scene":"smoke/case.yml","base":"` + target.URL + `"}`)
+	handler.ServeHTTP(runResponse, httptest.NewRequest(http.MethodPost, "/api/run", bytesReader(body)))
+	if runResponse.Code != http.StatusOK {
+		t.Fatalf("run status = %d, body=%s", runResponse.Code, runResponse.Body.String())
+	}
+	var result apitest.RunResult
+	if err := json.Unmarshal(runResponse.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if !result.Success || result.Total != 1 || result.Passed != 1 {
+		t.Fatalf("result = %+v, want one passing nested step", result)
+	}
+}
+
+func TestWebRunUsesOverridesAndReturnsStructuredResult(t *testing.T) {
+	var receivedValue string
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		receivedValue = r.URL.Query().Get("value")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"value":"overridden"}`))
+	}))
+	defer target.Close()
+
+	dir := t.TempDir()
+	scene := "base: http://127.0.0.1:1\nvars:\n  value: initial\nsteps:\n  - name: echo\n    path: /echo\n    query:\n      value: \"{{value}}\"\n    status: 200\n    expect:\n      value: overridden\n"
+	scenePath := filepath.Join(dir, "case.yml")
+	if err := os.WriteFile(scenePath, []byte(scene), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	original, err := os.ReadFile(scenePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	handler := newWebHandler(dir)
+	body := []byte(`{"scene":"case.yml","base":"` + target.URL + `","vars":{"value":"overridden"}}`)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/run", bytesReader(body)))
+	if response.Code != http.StatusOK {
+		t.Fatalf("run status = %d, body=%s", response.Code, response.Body.String())
+	}
+	var result apitest.RunResult
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if !result.Success || result.Total != 1 || result.Passed != 1 || result.Failed != 0 {
+		t.Fatalf("result = %+v, want one passing step", result)
+	}
+	if result.Steps[0].Name != "echo" {
+		t.Fatalf("step name = %q, want echo", result.Steps[0].Name)
+	}
+	if receivedValue != "overridden" {
+		t.Fatalf("target received value = %q, want overridden", receivedValue)
+	}
+	updated, err := os.ReadFile(scenePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(updated) != string(original) {
+		t.Fatal("scenario file changed after Web run")
+	}
+}
+
+func TestWebRunContinuesAfterFailureAndSupportsStepSelection(t *testing.T) {
+	failCalls := 0
+	passCalls := 0
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/fail":
+			failCalls++
+			_, _ = w.Write([]byte(`{"ok":false}`))
+		case "/pass":
+			passCalls++
+			_, _ = w.Write([]byte(`{"ok":true}`))
+		}
+	}))
+	defer target.Close()
+
+	dir := t.TempDir()
+	scene := "base: " + target.URL + "\nsteps:\n  - name: failure\n    path: /fail\n    expect:\n      ok: true\n  - name: success\n    path: /pass\n    expect:\n      ok: true\n"
+	if err := os.WriteFile(filepath.Join(dir, "case.yml"), []byte(scene), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	handler := newWebHandler(dir)
+
+	allResponse := httptest.NewRecorder()
+	handler.ServeHTTP(allResponse, httptest.NewRequest(http.MethodPost, "/api/run", bytesReader([]byte(`{"scene":"case.yml"}`))))
+	if allResponse.Code != http.StatusOK {
+		t.Fatalf("all run status = %d, body=%s", allResponse.Code, allResponse.Body.String())
+	}
+	var allResult apitest.RunResult
+	if err := json.Unmarshal(allResponse.Body.Bytes(), &allResult); err != nil {
+		t.Fatal(err)
+	}
+	if allResult.Success || allResult.Total != 2 || allResult.Passed != 1 || allResult.Failed != 1 || len(allResult.Steps[0].Diagnostics) == 0 {
+		t.Fatalf("all result = %+v, want one failure and one continued success", allResult)
+	}
+	if failCalls != 1 || passCalls != 1 {
+		t.Fatalf("calls after full run = fail:%d pass:%d, want 1/1", failCalls, passCalls)
+	}
+
+	failCalls, passCalls = 0, 0
+	selectedResponse := httptest.NewRecorder()
+	handler.ServeHTTP(selectedResponse, httptest.NewRequest(http.MethodPost, "/api/run", bytesReader([]byte(`{"scene":"case.yml","step":"2"}`))))
+	if selectedResponse.Code != http.StatusOK {
+		t.Fatalf("selected run status = %d, body=%s", selectedResponse.Code, selectedResponse.Body.String())
+	}
+	var selectedResult apitest.RunResult
+	if err := json.Unmarshal(selectedResponse.Body.Bytes(), &selectedResult); err != nil {
+		t.Fatal(err)
+	}
+	if !selectedResult.Success || selectedResult.Total != 1 || selectedResult.Passed != 1 || failCalls != 0 || passCalls != 1 {
+		t.Fatalf("selected result = %+v, calls fail:%d pass:%d", selectedResult, failCalls, passCalls)
+	}
+}
+
+func bytesReader(value []byte) *bytes.Reader {
+	return bytes.NewReader(value)
+}

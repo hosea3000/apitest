@@ -1,0 +1,624 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API Test</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --canvas: #0b0e11;
+      --card: #1e2329;
+      --elevated: #2b3139;
+      --line: #2b3139;
+      --yellow: #fcd535;
+      --yellow-active: #f0b90b;
+      --yellow-disabled: #3a3a1f;
+      --ink: #181a20;
+      --text: #eaecef;
+      --muted: #707a8a;
+      --muted-strong: #929aa5;
+      --pass: #0ecb81;
+      --fail: #f6465d;
+      --info: #3b82f6;
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+    }
+
+    * { box-sizing: border-box; }
+    html { min-width: 320px; background: var(--canvas); }
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--text);
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    button, input, select { font: inherit; }
+    button, select, input { min-height: 40px; }
+    button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+      outline: 0;
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, .75);
+    }
+    .topbar {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 0 24px;
+      border-bottom: 1px solid var(--line);
+      background: var(--canvas);
+    }
+    .brand {
+      color: var(--yellow);
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -.3px;
+    }
+    .brand small {
+      margin-left: 10px;
+      color: var(--muted-strong);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0;
+    }
+    .target {
+      max-width: 48vw;
+      overflow: hidden;
+      color: var(--muted-strong);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .shell {
+      width: min(1440px, calc(100% - 48px));
+      margin: 0 auto;
+      padding: 24px 0 48px;
+    }
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(300px, 4fr) minmax(0, 8fr);
+      align-items: start;
+      gap: 16px;
+    }
+    .panel {
+      min-width: 0;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      background: var(--card);
+    }
+    .panel-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 24px 24px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+    .eyebrow {
+      margin: 0 0 4px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    h1, h2, h3, p { margin-top: 0; }
+    h1, h2 { margin-bottom: 0; font-size: 20px; line-height: 1.35; }
+    h3 { margin-bottom: 12px; font-size: 14px; }
+    .panel-body { padding: 24px; }
+    .field { margin-bottom: 20px; }
+    .field:last-child { margin-bottom: 0; }
+    .field label, .section-label {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--muted-strong);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      background: var(--elevated);
+      color: var(--text);
+    }
+    input::placeholder { color: var(--muted); }
+    select { cursor: pointer; }
+    .hint {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .section {
+      margin-top: 24px;
+      padding-top: 24px;
+      border-top: 1px solid var(--line);
+    }
+    .variables { display: grid; gap: 8px; }
+    .variable-row {
+      display: grid;
+      grid-template-columns: minmax(80px, 1fr) minmax(0, 1.5fr) 40px;
+      gap: 8px;
+    }
+    .variable-row button {
+      min-width: 40px;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--muted-strong);
+      cursor: pointer;
+    }
+    .variable-row button:hover { color: var(--text); background: var(--elevated); }
+    .button-row { display: flex; gap: 8px; align-items: center; }
+    .button {
+      border: 0;
+      border-radius: var(--radius-sm);
+      padding: 10px 20px;
+      color: var(--text);
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .button-primary { background: var(--yellow); color: var(--ink); }
+    .button-primary:hover { background: var(--yellow-active); }
+    .button-primary:disabled { background: var(--yellow-disabled); color: var(--muted); cursor: not-allowed; }
+    .button-secondary { border: 1px solid var(--line); background: var(--card); }
+    .button-secondary:hover { background: var(--elevated); }
+    .run-row { margin-top: 24px; }
+    .run-row .button { width: 100%; }
+    .message {
+      min-height: 21px;
+      margin: 12px 0 0;
+      color: var(--muted-strong);
+      font-size: 12px;
+    }
+    .message.error { color: var(--fail); }
+    .message.success { color: var(--pass); }
+    .empty {
+      display: grid;
+      min-height: 300px;
+      place-items: center;
+      padding: 48px 24px;
+      color: var(--muted);
+      text-align: center;
+    }
+    .empty strong { display: block; margin-bottom: 6px; color: var(--text); font-size: 16px; }
+    .summary { padding: 24px; border-bottom: 1px solid var(--line); }
+    .summary-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .summary-head h2 { font-size: 16px; }
+    .overall { font-size: 12px; font-weight: 700; letter-spacing: .06em; }
+    .overall.pass { color: var(--pass); }
+    .overall.fail { color: var(--fail); }
+    .overall.running { color: var(--yellow); }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .stat {
+      min-width: 0;
+      padding: 16px;
+      border-radius: var(--radius-md);
+      background: var(--elevated);
+    }
+    .stat-label { color: var(--muted); font-size: 12px; }
+    .stat-value {
+      margin-top: 4px;
+      color: var(--text);
+      font: 700 24px/1.1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-value.pass { color: var(--pass); }
+    .stat-value.fail { color: var(--fail); }
+    .steps { padding: 16px; }
+    .step {
+      margin-bottom: 8px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      background: var(--elevated);
+    }
+    .step:last-child { margin-bottom: 0; }
+    .step-head {
+      width: 100%;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 16px;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+    }
+    .step-head:hover { background: rgba(255, 255, 255, .03); }
+    .step-state { font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .step-state.pass { color: var(--pass); }
+    .step-state.fail { color: var(--fail); }
+    .step-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .step-meta { color: var(--muted-strong); font: 500 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; }
+    .chevron { color: var(--muted); transition: transform .15s ease; }
+    .step.open .chevron { transform: rotate(180deg); }
+    .step-details { padding: 0 16px 16px; }
+    .detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .detail-block { min-width: 0; }
+    .detail-block.full { grid-column: 1 / -1; }
+    .detail-title { margin-bottom: 6px; color: var(--muted-strong); font-size: 12px; font-weight: 600; }
+    pre {
+      max-height: 260px;
+      overflow: auto;
+      margin: 0;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: var(--canvas);
+      color: var(--text);
+      font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .diagnostics { color: var(--fail); }
+    .scenario-preview { margin-top: 12px; }
+    .preview-row {
+      display: grid;
+      grid-template-columns: 32px 58px minmax(0, 1fr);
+      gap: 8px;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted-strong);
+      font-size: 12px;
+    }
+    .preview-row:last-child { border-bottom: 0; }
+    .preview-number { color: var(--muted); text-align: right; }
+    .method { color: var(--yellow); font: 600 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .preview-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    [hidden] { display: none !important; }
+    @media (max-width: 767px) {
+      .topbar { height: 56px; padding: 0 16px; }
+      .brand small { display: none; }
+      .target { max-width: 55vw; }
+      .shell { width: min(100% - 24px, 640px); padding-top: 12px; }
+      .workspace { grid-template-columns: 1fr; }
+      .panel-header, .panel-body, .summary { padding: 20px 16px; }
+      .stats { grid-template-columns: repeat(2, 1fr); }
+      .step-head { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
+      .step-meta { grid-column: 2 / -1; }
+      .detail-grid { grid-template-columns: 1fr; }
+      .detail-block.full { grid-column: auto; }
+      .steps { padding: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">API TEST<small>BLACK-BOX RUNNER</small></div>
+    <div class="target" id="target-label">未配置目标</div>
+  </header>
+
+  <main class="shell">
+    <div class="workspace">
+      <section class="panel" aria-labelledby="config-title">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow">Run config</p>
+            <h1 id="config-title">场景配置</h1>
+          </div>
+          <span class="eyebrow">LOCAL</span>
+        </div>
+        <div class="panel-body">
+          <div class="field">
+            <label for="scene-select">场景</label>
+            <select id="scene-select"></select>
+            <p class="hint" id="scene-hint">从配置的场景目录读取</p>
+          </div>
+
+          <div class="field">
+            <label for="base-input">Base URL</label>
+            <input id="base-input" type="url" placeholder="http://127.0.0.1:8003" autocomplete="off">
+          </div>
+
+          <div class="section">
+            <div class="button-row">
+              <span class="section-label" style="margin:0; flex:1">变量</span>
+              <button class="button button-secondary" id="add-variable" type="button">添加变量</button>
+            </div>
+            <div class="variables" id="variables"></div>
+          </div>
+
+          <div class="section">
+            <div class="field">
+              <label for="step-input">执行步骤</label>
+              <input id="step-input" type="text" placeholder="留空执行全部；序号或名称子串" autocomplete="off">
+              <p class="hint">例如：3，或“登录”。名称匹配可命中多个步骤。</p>
+            </div>
+            <div class="scenario-preview" id="scenario-preview"></div>
+          </div>
+
+          <div class="run-row">
+            <button class="button button-primary" id="run-button" type="button">运行场景</button>
+            <p class="message" id="config-message" role="status" aria-live="polite"></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="result-title">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow">Run result</p>
+            <h2 id="result-title">运行结果</h2>
+          </div>
+        </div>
+        <div class="empty" id="empty-result">
+          <div><strong>等待一次运行</strong><span>结果会显示在这里，不会写入历史记录。</span></div>
+        </div>
+        <div id="result-content" hidden>
+          <div class="summary">
+            <div class="summary-head">
+              <h2 id="summary-title">执行汇总</h2>
+              <span class="overall" id="overall-status"></span>
+            </div>
+            <div class="stats">
+              <div class="stat"><div class="stat-label">TOTAL</div><div class="stat-value" id="stat-total">0</div></div>
+              <div class="stat"><div class="stat-label">PASSED</div><div class="stat-value pass" id="stat-passed">0</div></div>
+              <div class="stat"><div class="stat-label">FAILED</div><div class="stat-value fail" id="stat-failed">0</div></div>
+              <div class="stat"><div class="stat-label">STEPS</div><div class="stat-value" id="stat-steps">0</div></div>
+            </div>
+          </div>
+          <div class="steps" id="result-steps"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const state = { scene: '', detail: null, running: false };
+    const $ = (id) => document.getElementById(id);
+    const sceneSelect = $('scene-select');
+    const baseInput = $('base-input');
+    const variables = $('variables');
+    const stepInput = $('step-input');
+    const preview = $('scenario-preview');
+    const runButton = $('run-button');
+    const configMessage = $('config-message');
+    const targetLabel = $('target-label');
+
+    async function requestJSON(url, options) {
+      const response = await fetch(url, options);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `请求失败 (${response.status})`);
+      return data;
+    }
+
+    function setMessage(message, kind = '') {
+      configMessage.textContent = message;
+      configMessage.className = `message ${kind}`;
+    }
+
+    function updateTarget() {
+      targetLabel.textContent = baseInput.value.trim() || '未配置目标';
+    }
+
+    function addVariableRow(key = '', value = '') {
+      const row = document.createElement('div');
+      row.className = 'variable-row';
+      const keyInput = document.createElement('input');
+      keyInput.placeholder = '变量名';
+      keyInput.value = key;
+      keyInput.dataset.role = 'key';
+      keyInput.autocomplete = 'off';
+      const valueInput = document.createElement('input');
+      valueInput.placeholder = '变量值';
+      valueInput.value = value;
+      valueInput.dataset.role = 'value';
+      valueInput.autocomplete = 'off';
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', '删除变量');
+      remove.addEventListener('click', () => row.remove());
+      row.append(keyInput, valueInput, remove);
+      variables.append(row);
+    }
+
+    function renderVariables(values) {
+      variables.replaceChildren();
+      const entries = Object.entries(values || {});
+      entries.forEach(([key, value]) => addVariableRow(key, value));
+      if (!entries.length) addVariableRow();
+    }
+
+    function collectVariables() {
+      const values = {};
+      for (const row of variables.querySelectorAll('.variable-row')) {
+        const key = row.querySelector('[data-role="key"]').value.trim();
+        const value = row.querySelector('[data-role="value"]').value;
+        if (key) values[key] = value;
+      }
+      return values;
+    }
+
+    function renderPreview(steps) {
+      preview.replaceChildren();
+      if (!steps || !steps.length) return;
+      const label = document.createElement('div');
+      label.className = 'section-label';
+      label.textContent = '步骤预览';
+      preview.append(label);
+      for (const step of steps) {
+        const row = document.createElement('div');
+        row.className = 'preview-row';
+        const number = document.createElement('span');
+        number.className = 'preview-number';
+        number.textContent = String(step.index).padStart(2, '0');
+        const method = document.createElement('span');
+        method.className = 'method';
+        method.textContent = step.method;
+        const path = document.createElement('span');
+        path.className = 'preview-path';
+        path.textContent = `${step.name} · ${step.path}`;
+        row.append(number, method, path);
+        preview.append(row);
+      }
+    }
+
+    async function loadDetail(name) {
+      state.scene = name;
+      setMessage('加载场景中…');
+      try {
+        const detail = await requestJSON(`/api/scenarios/${encodeURIComponent(name)}`);
+        state.detail = detail;
+        baseInput.value = detail.base || '';
+        renderVariables(detail.vars || {});
+        renderPreview(detail.steps || []);
+        updateTarget();
+        setMessage(`${detail.steps ? detail.steps.length : 0} 个步骤已加载`, 'success');
+      } catch (error) {
+        state.detail = null;
+        preview.replaceChildren();
+        setMessage(error.message, 'error');
+      }
+    }
+
+    async function loadScenarios() {
+      try {
+        const data = await requestJSON('/api/scenarios');
+        sceneSelect.replaceChildren();
+        for (const name of data.scenarios || []) {
+          const option = document.createElement('option');
+          option.value = name;
+          option.textContent = name;
+          sceneSelect.append(option);
+        }
+        if (!sceneSelect.options.length) {
+          setMessage('./scenarios 中没有 YAML 场景', 'error');
+          return;
+        }
+        await loadDetail(sceneSelect.value);
+      } catch (error) {
+        setMessage(error.message, 'error');
+      }
+    }
+
+    function formatBody(value) {
+      if (!value) return '(empty)';
+      try { return JSON.stringify(JSON.parse(value), null, 2); }
+      catch (_) { return value; }
+    }
+
+    function addDetailBlock(parent, title, value, extraClass = '') {
+      const block = document.createElement('div');
+      block.className = `detail-block ${extraClass}`.trim();
+      const heading = document.createElement('div');
+      heading.className = 'detail-title';
+      heading.textContent = title;
+      const pre = document.createElement('pre');
+      pre.textContent = value || '(empty)';
+      block.append(heading, pre);
+      parent.append(block);
+    }
+
+    function renderStep(step) {
+      const article = document.createElement('article');
+      article.className = 'step';
+      if (!step.passed) article.classList.add('open');
+      const head = document.createElement('button');
+      head.className = 'step-head';
+      head.type = 'button';
+      head.setAttribute('aria-expanded', String(!step.passed));
+      const state = document.createElement('span');
+      state.className = `step-state ${step.passed ? 'pass' : 'fail'}`;
+      state.textContent = step.passed ? '✓ PASS' : '✕ FAIL';
+      const name = document.createElement('span');
+      name.className = 'step-name';
+      name.textContent = `${String(step.index).padStart(2, '0')} · ${step.name}`;
+      const meta = document.createElement('span');
+      meta.className = 'step-meta';
+      meta.textContent = `${step.response ? step.response.status_code : 'ERR'} · ${step.duration_ms}ms`;
+      const chevron = document.createElement('span');
+      chevron.className = 'chevron';
+      chevron.textContent = '⌄';
+      head.append(state, name, meta, chevron);
+      const details = document.createElement('div');
+      details.className = 'step-details';
+      const grid = document.createElement('div');
+      grid.className = 'detail-grid';
+      const request = step.request || {};
+      addDetailBlock(grid, 'REQUEST', [request.method, request.url, request.query ? `query: ${request.query}` : '', request.body ? `body: ${request.body}` : ''].filter(Boolean).join('\n'));
+      addDetailBlock(grid, 'RESPONSE', step.response ? `${step.response.status_code}\n${formatBody(step.response.body)}` : (step.error || '(no response)'));
+      if ((step.diagnostics || []).length || step.error) {
+        const diagnostics = step.diagnostics && step.diagnostics.length ? step.diagnostics : [step.error || ''];
+        addDetailBlock(grid, 'DIAGNOSTICS', diagnostics.filter(Boolean).join('\n'), 'full');
+      }
+      details.append(grid);
+      head.addEventListener('click', () => {
+        const open = article.classList.toggle('open');
+        head.setAttribute('aria-expanded', String(open));
+        details.hidden = !open;
+      });
+      details.hidden = step.passed;
+      article.append(head, details);
+      return article;
+    }
+
+    function renderResult(result) {
+      $('empty-result').hidden = true;
+      $('result-content').hidden = false;
+      $('stat-total').textContent = result.total;
+      $('stat-passed').textContent = result.passed;
+      $('stat-failed').textContent = result.failed;
+      $('stat-steps').textContent = (result.steps || []).length;
+      const overall = $('overall-status');
+      overall.className = `overall ${result.success ? 'pass' : 'fail'}`;
+      overall.textContent = result.success ? '✓ ALL PASSED' : '✕ RUN FAILED';
+      const list = $('result-steps');
+      list.replaceChildren();
+      for (const step of result.steps || []) list.append(renderStep(step));
+    }
+
+    async function runScene() {
+      if (state.running) return;
+      if (!state.scene) { setMessage('请先选择场景', 'error'); return; }
+      state.running = true;
+      runButton.disabled = true;
+      setMessage('场景执行中…');
+      $('empty-result').hidden = true;
+      $('result-content').hidden = false;
+      $('overall-status').className = 'overall running';
+      $('overall-status').textContent = 'RUNNING';
+      try {
+        const payload = { scene: state.scene, base: baseInput.value.trim(), vars: collectVariables() };
+        if (stepInput.value.trim()) payload.step = stepInput.value.trim();
+        const result = await requestJSON('/api/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        renderResult(result);
+        setMessage(result.success ? '执行完成，全部通过' : '执行完成，存在失败步骤', result.success ? 'success' : 'error');
+      } catch (error) {
+        $('result-content').hidden = true;
+        $('empty-result').hidden = false;
+        setMessage(error.message, 'error');
+      } finally {
+        state.running = false;
+        runButton.disabled = false;
+      }
+    }
+
+    sceneSelect.addEventListener('change', () => loadDetail(sceneSelect.value));
+    baseInput.addEventListener('input', updateTarget);
+    $('add-variable').addEventListener('click', () => addVariableRow());
+    runButton.addEventListener('click', runScene);
+    loadScenarios();
+  </script>
+</body>
+</html>

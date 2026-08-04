@@ -1,0 +1,89 @@
+# 场景：账号相关接口（checkEmail / getUserByEmail / deleteUser）
+# 用法: go run ./cmd/apitest -scene scenarios/sso-account.yml
+base: http://172.16.130.5:8003
+
+vars:
+  existingEmail: hosea1001@qq.com
+  unknownEmail: hosea1100@qq.com
+  unsupportEmail: nobody-apitest-12345@example.com
+
+steps:
+  # ---- checkEmail ----
+  - name: 检查未注册邮箱
+    method: POST
+    path: /sso/checkEmail
+    body:
+      email: "{{unknownEmail}}"
+      acceptLanguage: en
+    status: 200
+    expect:
+      code: 200
+
+  - name: 缺少邮箱检查返回400
+    method: POST
+    path: /sso/checkEmail
+    body:
+      acceptLanguage: en
+    status: 400
+
+  # ---- getUserByEmail ----
+  - name: 查询已注册用户
+    method: GET
+    path: /sso/getUserByEmail
+    query:
+      email: "{{existingEmail}}"
+    status: 200
+    expect:
+      code: 200
+      data:
+        type: object
+
+  - name: 查询不存在用户 data 为 null
+    method: GET
+    path: /sso/getUserByEmail
+    query:
+      email: "{{unknownEmail}}"
+    status: 200
+    expect:
+      code: 200
+      data:
+        type: null
+
+  - name: 非法邮箱格式返回400
+    method: GET
+    path: /sso/getUserByEmail
+    query:
+      email: not-an-email
+    status: 400
+
+  - name: 缺少邮箱参数返回400
+    method: GET
+    path: /sso/getUserByEmail
+    status: 400
+
+  # ---- deleteUser（危险，末尾执行；会真实注销用户）----
+  - name: 注销已注册用户
+    method: POST
+    path: /sso/deleteUser
+    body:
+      email: "{{existingEmail}}"
+    status: 200
+    expect:
+      code: 200
+      data.message:
+        not_empty: true
+
+  - name: 注销后再查用户为空
+    method: GET
+    path: /sso/getUserByEmail
+    query:
+      email: "{{existingEmail}}"
+    expect:
+      data:
+        type: null
+
+  - name: 无邮箱无手机注销返回400
+    method: POST
+    path: /sso/deleteUser
+    body: {}
+    status: 400

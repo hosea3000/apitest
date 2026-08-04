@@ -1,0 +1,72 @@
+# 场景：登录扩展接口（doLoginByTicket / quickLogin / socialLogin / getWebBridgeUrl）
+# 说明：quickLogin/socialLogin/getWebBridgeUrl 均回源 GAC，需要真实手机号/三方idToken/token，无法凭空构造成功用例。
+#       本场景覆盖参数绑定校验 + 无效凭据的错误返回，验证接口可达性和错误处理。
+# 用法: go run ./cmd/apitest -scene scenarios/sso-login-ext.yml
+base: http://172.16.130.5:8003
+
+steps:
+  # ---- doLoginByTicket ----
+  - name: 无效ticket登录报错
+    method: GET
+    path: /sso/doLoginByTicket
+    query:
+      ticket: definitely-invalid-ticket
+    expect:
+      code:
+        ne: 200
+
+  - name: 缺少ticket返回400
+    method: GET
+    path: /sso/doLoginByTicket
+    status: 400
+
+  # ---- quickLogin ----
+  - name: 快捷登录缺必填字段返回400
+    method: POST
+    path: /sso/quickLogin
+    body:
+      phone: "13800000000"
+    status: 400
+
+  # ---- socialLogin ----
+  - name: 三方登录缺必填字段返回400
+    method: POST
+    path: /sso/socialLogin
+    body:
+      idToken: abc
+    status: 400
+
+  - name: 三方登录伪造idToken返回业务错误
+    method: POST
+    path: /sso/socialLogin
+    body:
+      idToken: fake-id-token-123
+      clientIp: 127.0.0.1
+      acceptLanguage: en
+      deviceType: web
+      deviceId: device-001
+      osName: linux
+    expect:
+      code:
+        ne: 200
+
+  # ---- getWebBridgeUrl ----
+  - name: 桥接URL缺必填字段返回400
+    method: POST
+    path: /sso/getWebBridgeUrl
+    body:
+      token: abc
+    status: 400
+
+  - name: 桥接URL无效token返回401
+    method: POST
+    path: /sso/getWebBridgeUrl
+    body:
+      token: definitely-invalid-token
+      acceptLanguage: en
+      clientIp: 127.0.0.1
+      deviceType: web
+      deviceId: device-001
+    status: 200
+    expect:
+      code: 401

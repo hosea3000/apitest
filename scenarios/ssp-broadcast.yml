@@ -1,0 +1,69 @@
+# 场景：GAC 广播监听接口（/ssp/brd/*），服务端接收来自账户中心的通知
+# 说明：这些接口要求 data/timestamp/nonce/sign 四要素且要过 SM4 解密+验签，伪造签名必然失败。
+#       本场景覆盖参数绑定校验 + 无效签名的错误处理，验证接口可达性和防护生效。
+# 用法: go run ./cmd/apitest -scene scenarios/ssp-broadcast.yml
+base: http://172.16.130.5:8003
+
+steps:
+  # ---- 四要素校验 ----
+  - name: 缺四要素的用户新增返回400
+    method: POST
+    path: /ssp/brd/user/add
+    body: {}
+    status: 400
+
+  - name: 伪造签名的用户新增返回错误
+    method: POST
+    path: /ssp/brd/user/add
+    body:
+      data: fake-data
+      timestamp: 9999999999
+      nonce: fake-nonce
+      sign: fake-sign
+    expect:
+      code:
+        ne: 200
+
+  - name: 缺四要素的用户删除返回400
+    method: POST
+    path: /ssp/brd/user/delete
+    body: {}
+    status: 400
+
+  - name: 伪造签名的用户删除返回错误
+    method: POST
+    path: /ssp/brd/user/delete
+    body:
+      data: fake-data
+      timestamp: 9999999999
+      nonce: fake-nonce
+      sign: fake-sign
+    expect:
+      code:
+        ne: 200
+
+  - name: 缺四要素的用户踢下线返回400
+    method: POST
+    path: /ssp/brd/user/kickout
+    body: {}
+    status: 400
+
+  - name: 缺四要素的强制下线返回400
+    method: POST
+    path: /ssp/brd/user/forcedLogout
+    body: {}
+    status: 400
+
+  - name: 缺四要素的密码更新返回400
+    method: POST
+    path: /ssp/brd/user/updatePassword
+    body: {}
+    status: 400
+
+  - name: 缺四要素的用户更新返回200（服务端暂为 stub）
+    method: POST
+    path: /ssp/brd/user/update
+    body: {}
+    status: 200
+    expect:
+      code: 200
