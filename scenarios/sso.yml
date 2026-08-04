@@ -7,6 +7,10 @@ vars:
   authUrlHost: "https://dev-passport.frp.sijiugroup.com"
   email: nobody-apitest@example.com
 
+headers:                             # 场景级默认请求 header，所有步骤继承
+  X-Client-ID: apitest
+  X-Region: global
+
 steps:
   - name: 获取SSO认证URL
     method: GET

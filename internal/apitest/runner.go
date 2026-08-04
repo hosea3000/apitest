@@ -17,21 +17,24 @@ import (
 
 // Scene 场景定义：预置变量 + 一组接口调用步骤。
 type Scene struct {
-	Base  string            `yaml:"base"`
-	Vars  map[string]string `yaml:"vars"`
-	Steps []Step            `yaml:"steps"`
+	Base    string            `yaml:"base"`
+	Vars    map[string]string `yaml:"vars"`
+	Headers map[string]string `yaml:"headers"`
+	Steps   []Step            `yaml:"steps"`
 }
 
 type Step struct {
-	Name    string                 `yaml:"name"`
-	Method  string                 `yaml:"method"`
-	Path    string                 `yaml:"path"`
-	Query   map[string]string      `yaml:"query"`
-	Body    interface{}            `yaml:"body"`
-	Save    map[string]string      `yaml:"save"`
-	Expect  map[string]interface{} `yaml:"expect"`
-	Status  int                    `yaml:"status"`
-	Timeout int                    `yaml:"timeout"`
+	Name          string                 `yaml:"name"`
+	Method        string                 `yaml:"method"`
+	Path          string                 `yaml:"path"`
+	Query         map[string]string      `yaml:"query"`
+	Headers       map[string]string      `yaml:"headers"`
+	RemoveHeaders []string               `yaml:"remove_headers"`
+	Body          interface{}            `yaml:"body"`
+	Save          map[string]string      `yaml:"save"`
+	Expect        map[string]interface{} `yaml:"expect"`
+	Status        int                    `yaml:"status"`
+	Timeout       int                    `yaml:"timeout"`
 }
 
 func (s Step) EffectiveMethod() string {
@@ -156,7 +159,7 @@ func Run(scene Scene, options RunOptions) (RunResult, error) {
 		Steps: make([]StepResult, 0, len(steps)),
 	}
 	for index := range steps {
-		stepResult := runStep(client, base, &steps[index], vars)
+		stepResult := runStep(client, base, scene.Headers, &steps[index], vars)
 		stepResult.Index = index + 1
 		result.Steps = append(result.Steps, stepResult)
 		if stepResult.Passed {
@@ -169,7 +172,7 @@ func Run(scene Scene, options RunOptions) (RunResult, error) {
 	return result, nil
 }
 
-func runStep(client *http.Client, base string, step *Step, vars map[string]string) (result StepResult) {
+func runStep(client *http.Client, base string, sceneHeaders map[string]string, step *Step, vars map[string]string) (result StepResult) {
 	started := time.Now()
 	result.Name = step.Name
 	saved := make([]string, 0, len(step.Save))
@@ -211,7 +214,11 @@ func runStep(client *http.Client, base string, step *Step, vars map[string]strin
 		result.Diagnostics = append(result.Diagnostics, "build request: "+err.Error())
 		return result
 	}
-	req.Header.Set("Content-Type", "application/json")
+	if err := applyHeaders(req.Header, sceneHeaders, step.Headers, step.RemoveHeaders, vars); err != nil {
+		result.Error = err.Error()
+		result.Diagnostics = append(result.Diagnostics, "build headers: "+err.Error())
+		return result
+	}
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -267,6 +274,39 @@ func runStep(client *http.Client, base string, step *Step, vars map[string]strin
 
 	passed = len(result.Diagnostics) == 0
 	return result
+}
+
+func applyHeaders(target http.Header, sceneHeaders, stepHeaders map[string]string, removeHeaders []string, vars map[string]string) error {
+	target.Set("Content-Type", "application/json")
+	if err := applyHeaderMap(target, sceneHeaders); err != nil {
+		return err
+	}
+	if err := applyHeaderMap(target, stepHeaders); err != nil {
+		return err
+	}
+	for _, name := range removeHeaders {
+		target.Del(name)
+	}
+	for name, values := range target {
+		for index, value := range values {
+			values[index] = render(value, vars)
+		}
+		target[name] = values
+	}
+	return nil
+}
+
+func applyHeaderMap(target http.Header, values map[string]string) error {
+	seen := make(map[string]string, len(values))
+	for name, value := range values {
+		key := strings.ToLower(name)
+		if previous, ok := seen[key]; ok && previous != name {
+			return fmt.Errorf("duplicate header names %q and %q", previous, name)
+		}
+		seen[key] = name
+		target.Set(name, value)
+	}
+	return nil
 }
 
 func getByPath(data map[string]interface{}, path string) (interface{}, bool) {

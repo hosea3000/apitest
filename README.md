@@ -82,10 +82,16 @@ base: http://127.0.0.1:8003          # 服务地址（必填）
 vars:                                # 预置变量，后续步骤用 {{email}} 引用
   email: test@example.com
 
+headers:                             # 场景级默认请求 header，所有步骤继承
+  X-Client-ID: apitest
+  X-Region: global
+
 steps:                               # 一组按序执行的接口调用
   - name: 登录                       # 步骤名（用于 -step 匹配）
     method: POST                     # 默认 GET
     path: /sso/doLogin
+    headers:                          # 步骤级 header，可覆盖场景级同名值
+      X-Region: cn
     body:                            # JSON 请求体，支持 {{var}} 模板
       userName: "{{email}}"
       password: "{{password}}"
@@ -106,6 +112,20 @@ steps:                               # 一组按序执行的接口调用
 ```
 
 `expect` 中的字符串期望值同样支持 `{{var}}` 模板。YAML 中包含花括号的模板值必须写成字符串，例如 `contains: "{{authUrlHost}}"`。
+
+场景级 `headers` 是所有步骤的默认值，步骤级 `headers` 可以新增或覆盖同名值。Header 名称大小写不敏感；需要某个步骤不发送默认 header 时使用 `remove_headers`，例如：
+
+```yaml
+headers:
+  Authorization: "Bearer {{token}}"
+
+steps:
+  - name: 匿名接口
+    path: /public
+    remove_headers: [Authorization]
+```
+
+Header 值支持 `{{var}}` 模板，并在每个步骤发送前按当前变量渲染，因此可以使用前序步骤 `save` 保存的 token。默认的 `Content-Type: application/json` 可由场景或步骤中的同名 header 覆盖。
 
 ### save 跨步骤传值示例
 
