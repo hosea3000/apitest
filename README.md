@@ -21,6 +21,10 @@ go run ./cmd/apitest -scene scenarios/sso.yml
 
 ```bash
 go install github.com/hosea3000/apitest/cmd/apitest@v0.1.0
+
+# or 永远安装最新的
+GOPROXY=direct go install github.com/hosea3000/apitest/cmd/apitest@latest
+
 ```
 
 业务项目只维护自己的场景目录：

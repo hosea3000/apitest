@@ -44,7 +44,6 @@
       height: 64px;
       display: flex;
       align-items: center;
-      justify-content: space-between;
       gap: 16px;
       padding: 0 24px;
       border-bottom: 1px solid var(--line);
@@ -63,20 +62,21 @@
       font-weight: 500;
       letter-spacing: 0;
     }
-    .target {
-      max-width: 48vw;
-      overflow: hidden;
-      color: var(--muted-strong);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 12px;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
     .shell {
       width: min(1440px, calc(100% - 48px));
       margin: 0 auto;
       padding: 24px 0 48px;
     }
+    .config-panel { margin-bottom: 16px; }
+    .config-fields {
+      display: grid;
+      grid-template-columns: minmax(180px, 240px) minmax(240px, 1fr);
+      align-items: flex-start;
+      gap: 20px 16px;
+    }
+    .config-fields > .field { min-width: 0; margin-bottom: 0; }
+    .config-variables { grid-column: 1 / -1; }
+    .config-variables .variables { margin-top: 8px; }
     .workspace {
       display: grid;
       grid-template-columns: minmax(300px, 4fr) minmax(0, 8fr);
@@ -134,15 +134,10 @@
       color: var(--muted);
       font-size: 12px;
     }
-    .section {
-      margin-top: 24px;
-      padding-top: 24px;
-      border-top: 1px solid var(--line);
-    }
     .variables { display: grid; gap: 8px; }
     .variable-row {
       display: grid;
-      grid-template-columns: minmax(80px, 1fr) minmax(0, 1.5fr) 40px;
+      grid-template-columns: minmax(80px, 1fr) minmax(0, 3fr) 40px;
       gap: 8px;
     }
     .variable-row button {
@@ -266,7 +261,12 @@
       overflow-wrap: anywhere;
     }
     .diagnostics { color: var(--fail); }
-    .scenario-preview { margin-top: 12px; }
+    .scenario-preview {
+      max-height: 600px;
+      overflow-y: auto;
+      margin-top: 12px;
+      padding-right: 4px;
+    }
     .preview-row {
       display: grid;
       grid-template-columns: 32px 58px minmax(0, 1fr);
@@ -285,8 +285,8 @@
     @media (max-width: 767px) {
       .topbar { height: 56px; padding: 0 16px; }
       .brand small { display: none; }
-      .target { max-width: 55vw; }
       .shell { width: min(100% - 24px, 640px); padding-top: 12px; }
+      .config-fields { display: grid; grid-template-columns: 1fr; gap: 20px; }
       .workspace { grid-template-columns: 1fr; }
       .panel-header, .panel-body, .summary { padding: 20px 16px; }
       .stats { grid-template-columns: repeat(2, 1fr); }
@@ -301,48 +301,55 @@
 <body>
   <header class="topbar">
     <div class="brand">API TEST<small>BLACK-BOX RUNNER</small></div>
-    <div class="target" id="target-label">未配置目标</div>
   </header>
 
   <main class="shell">
-    <div class="workspace">
-      <section class="panel" aria-labelledby="config-title">
-        <div class="panel-header">
-          <div>
-            <p class="eyebrow">Run config</p>
-            <h1 id="config-title">场景配置</h1>
-          </div>
-          <span class="eyebrow">LOCAL</span>
+    <section class="panel config-panel" aria-labelledby="config-title">
+      <div class="panel-header">
+        <div>
+          <p class="eyebrow">Run config</p>
+          <h1 id="config-title">场景配置</h1>
         </div>
-        <div class="panel-body">
-          <div class="field">
+      </div>
+      <div class="panel-body">
+        <div class="config-fields">
+          <div class="field config-scene">
             <label for="scene-select">场景</label>
             <select id="scene-select"></select>
             <p class="hint" id="scene-hint">从配置的场景目录读取</p>
           </div>
 
-          <div class="field">
+          <div class="field config-base">
             <label for="base-input">Base URL</label>
             <input id="base-input" type="url" placeholder="http://127.0.0.1:8003" autocomplete="off">
           </div>
 
-          <div class="section">
+          <div class="field config-variables">
             <div class="button-row">
               <span class="section-label" style="margin:0; flex:1">变量</span>
               <button class="button button-secondary" id="add-variable" type="button">添加变量</button>
             </div>
             <div class="variables" id="variables"></div>
           </div>
+        </div>
+      </div>
+    </section>
 
-          <div class="section">
-            <div class="field">
-              <label for="step-input">执行步骤</label>
-              <input id="step-input" type="text" placeholder="留空执行全部；序号或名称子串" autocomplete="off">
-              <p class="hint">例如：3，或“登录”。名称匹配可命中多个步骤。</p>
-            </div>
-            <div class="scenario-preview" id="scenario-preview"></div>
+    <div class="workspace">
+      <section class="panel" aria-labelledby="execution-title">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow">Run execution</p>
+            <h2 id="execution-title">场景执行</h2>
           </div>
-
+        </div>
+        <div class="panel-body">
+          <div class="field">
+            <label for="step-input">执行步骤</label>
+            <input id="step-input" type="text" placeholder="留空执行全部；序号或名称子串" autocomplete="off">
+            <p class="hint">例如：3，或“登录”。名称匹配可命中多个步骤。</p>
+          </div>
+          <div class="scenario-preview" id="scenario-preview"></div>
           <div class="run-row">
             <button class="button button-primary" id="run-button" type="button">运行场景</button>
             <p class="message" id="config-message" role="status" aria-live="polite"></p>
@@ -389,7 +396,6 @@
     const preview = $('scenario-preview');
     const runButton = $('run-button');
     const configMessage = $('config-message');
-    const targetLabel = $('target-label');
 
     async function requestJSON(url, options) {
       const response = await fetch(url, options);
@@ -401,10 +407,6 @@
     function setMessage(message, kind = '') {
       configMessage.textContent = message;
       configMessage.className = `message ${kind}`;
-    }
-
-    function updateTarget() {
-      targetLabel.textContent = baseInput.value.trim() || '未配置目标';
     }
 
     function addVariableRow(key = '', value = '') {
@@ -479,7 +481,6 @@
         baseInput.value = detail.base || '';
         renderVariables(detail.vars || {});
         renderPreview(detail.steps || []);
-        updateTarget();
         setMessage(`${detail.steps ? detail.steps.length : 0} 个步骤已加载`, 'success');
       } catch (error) {
         state.detail = null;
@@ -615,7 +616,6 @@
     }
 
     sceneSelect.addEventListener('change', () => loadDetail(sceneSelect.value));
-    baseInput.addEventListener('input', updateTarget);
     $('add-variable').addEventListener('click', () => addVariableRow());
     runButton.addEventListener('click', runScene);
     loadScenarios();
