@@ -57,6 +57,21 @@ apitest -scene-dir ./tests/api/scenarios
 
 路径相对于当前工作目录，不是相对于 `apitest` 可执行文件所在目录。
 
+### 使用 `generate-scene` skill
+
+仓库提供了 [`skills/generate-scene/SKILL.md`](skills/generate-scene/SKILL.md)，用于让支持项目级 skill 的 AI 编程工具生成接口测试场景。它是开发辅助文档，不会被 `apitest` 命令自动执行，也不会替代场景运行器。
+
+在仓库根目录打开支持 skill 的 AI 编程工具后，直接说明接口来源、`base`、测试范围和输出文件。例如：
+
+```text
+请使用 generate-scene skill，根据 openapi.yaml 生成用户接口的 smoke 和 validation 场景。
+base 为 http://127.0.0.1:8003，只生成只读和参数校验用例，不执行真实请求，写入 scenarios/user.yml。
+```
+
+也可以要求它检查当前项目代码中的路由、请求校验和响应结构后再生成场景。skill 会先读取本仓库的 `AGENTS.md`、`README.md` 和已有场景，核对实际接口行为，再检查 YAML 的模板、断言和变量引用；缺少 `base`、认证信息或测试数据时会先询问。默认不会生成删除、注销、真实注册等破坏性操作，也不会在未明确要求时发送真实请求。
+
+如果 AI 工具不会自动发现项目 skill，可在提示中明确引用 `skills/generate-scene/SKILL.md`。
+
 ## 3. 最小场景
 
 下面是一个可以直接改造的场景。假设 `/health` 返回 `{"code":200}`：
