@@ -626,7 +626,10 @@
       const grid = document.createElement('div');
       grid.className = 'detail-grid';
       const request = step.request || {};
-      addDetailBlock(grid, 'REQUEST', [request.method, request.url, request.query ? `query: ${request.query}` : '', request.body ? `body: ${request.body}` : ''].filter(Boolean).join('\n'));
+      const requestLines = [request.method, request.url, request.query ? `query: ${request.query}` : ''];
+      if (request.headers) requestLines.push(`headers:\n${formatConfigValue(request.headers)}`);
+      if (request.body) requestLines.push(`body: ${request.body}`);
+      addDetailBlock(grid, 'REQUEST', requestLines.filter(Boolean).join('\n'));
       addDetailBlock(grid, 'RESPONSE', step.response ? `${step.response.status_code}\n${formatBody(step.response.body)}` : (step.error || '(no response)'));
       if ((step.diagnostics || []).length || step.error) {
         const diagnostics = step.diagnostics && step.diagnostics.length ? step.diagnostics : [step.error || ''];

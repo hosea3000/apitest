@@ -153,6 +153,12 @@ steps:
 	if !result.Success {
 		t.Fatalf("result = %+v, want all requests to pass", result)
 	}
+	if got, want := result.Steps[0].Request.Headers.Get("Authorization"), "Bearer abc"; got != want {
+		t.Fatalf("result Authorization = %q, want %q", got, want)
+	}
+	if got := result.Steps[2].Request.Headers.Get("Authorization"); got != "" {
+		t.Fatalf("result removed Authorization = %q, want empty", got)
+	}
 
 	if got, want := received["/inherited"].Get("Authorization"), "Bearer abc"; got != want {
 		t.Fatalf("inherited Authorization = %q, want %q", got, want)

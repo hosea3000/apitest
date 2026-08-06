@@ -262,7 +262,7 @@ func TestWebPageContainsOrderedStepComposer(t *testing.T) {
 		t.Fatalf("page status = %d", response.Code)
 	}
 	page := response.Body.String()
-	for _, marker := range []string{"step-input", "scenario-preview", "step-config-details", "config-step-content", "payload.step"} {
+	for _, marker := range []string{"step-input", "scenario-preview", "step-config-details", "config-step-content", "payload.step", "request.headers"} {
 		if !strings.Contains(page, marker) {
 			t.Fatalf("page does not contain %q", marker)
 		}

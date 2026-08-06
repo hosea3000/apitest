@@ -12,6 +12,8 @@ steps:
   - name: 检查未注册邮箱
     method: POST
     path: /sso/checkEmail
+    headers:
+      X-Client-ID: apitest1
     body:
       email: "{{unknownEmail}}"
       acceptLanguage: en

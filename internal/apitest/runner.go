@@ -80,10 +80,11 @@ type StepResult struct {
 }
 
 type RequestResult struct {
-	Method string `json:"method"`
-	URL    string `json:"url"`
-	Query  string `json:"query,omitempty"`
-	Body   string `json:"body,omitempty"`
+	Method  string      `json:"method"`
+	URL     string      `json:"url"`
+	Query   string      `json:"query,omitempty"`
+	Headers http.Header `json:"headers,omitempty"`
+	Body    string      `json:"body,omitempty"`
 }
 
 type ResponseResult struct {
@@ -249,6 +250,7 @@ func runStep(client *http.Client, base string, sceneHeaders map[string]string, s
 		result.Diagnostics = append(result.Diagnostics, "build headers: "+err.Error())
 		return result
 	}
+	result.Request.Headers = req.Header.Clone()
 
 	resp, err := client.Do(req)
 	if err != nil {
