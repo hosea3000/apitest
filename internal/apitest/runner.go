@@ -53,10 +53,11 @@ func (s Step) EffectivePath() string {
 
 // RunOptions 控制一次运行的覆盖配置。Vars 为 nil 时使用场景变量；非 nil 时即使为空也覆盖场景变量。
 type RunOptions struct {
-	Base   string
-	Vars   *map[string]string
-	Step   string
-	Client *http.Client
+	Base        string
+	Vars        *map[string]string
+	Step        string
+	StepIndexes []int
+	Client      *http.Client
 }
 
 type RunResult struct {
@@ -127,6 +128,25 @@ func SelectSteps(steps []Step, selector string) ([]Step, error) {
 	return selected, nil
 }
 
+func selectStepsByIndexes(steps []Step, indexes []int) ([]Step, error) {
+	if len(indexes) == 0 {
+		return steps, nil
+	}
+	selected := make([]Step, 0, len(indexes))
+	seen := make(map[int]struct{}, len(indexes))
+	for _, index := range indexes {
+		if index < 1 || index > len(steps) {
+			return nil, fmt.Errorf("step %d out of range (1-%d)", index, len(steps))
+		}
+		if _, ok := seen[index]; ok {
+			return nil, fmt.Errorf("step %d selected more than once", index)
+		}
+		seen[index] = struct{}{}
+		selected = append(selected, steps[index-1])
+	}
+	return selected, nil
+}
+
 func Run(scene Scene, options RunOptions) (RunResult, error) {
 	base := scene.Base
 	if options.Base != "" {
@@ -137,7 +157,17 @@ func Run(scene Scene, options RunOptions) (RunResult, error) {
 	}
 
 	steps := scene.Steps
+	if len(options.StepIndexes) > 0 {
+		selected, err := selectStepsByIndexes(scene.Steps, options.StepIndexes)
+		if err != nil {
+			return RunResult{}, err
+		}
+		steps = selected
+	}
 	if options.Step != "" {
+		if len(options.StepIndexes) > 0 {
+			return RunResult{}, errors.New("step and step indexes cannot be used together")
+		}
 		selected, err := SelectSteps(scene.Steps, options.Step)
 		if err != nil {
 			return RunResult{}, err

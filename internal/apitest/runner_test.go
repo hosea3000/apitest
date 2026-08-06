@@ -243,3 +243,86 @@ steps:
 		t.Fatalf("target calls = %d, want 0", calls)
 	}
 }
+
+func TestRunUsesOrderedStepIndexes(t *testing.T) {
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer server.Close()
+
+	scene := Scene{
+		Base: server.URL,
+		Steps: []Step{
+			{Name: "first", Path: "/first"},
+			{Name: "second", Path: "/second"},
+			{Name: "third", Path: "/third"},
+		},
+	}
+	result, err := Run(scene, RunOptions{StepIndexes: []int{3, 1, 2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Success || len(result.Steps) != 3 {
+		t.Fatalf("result = %+v, want three passing steps", result)
+	}
+	if got, want := paths, []string{"/third", "/first", "/second"}; len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+		t.Fatalf("request paths = %#v, want %#v", got, want)
+	}
+}
+
+func TestRunRejectsDuplicateOrderedStepIndexesBeforeRequest(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+	}))
+	defer server.Close()
+
+	scene := Scene{Base: server.URL, Steps: []Step{{Path: "/check"}, {Path: "/again"}}}
+	if _, err := Run(scene, RunOptions{StepIndexes: []int{2, 2}}); err == nil {
+		t.Fatal("Run error = nil, want duplicate-step error")
+	}
+	if calls != 0 {
+		t.Fatalf("target calls = %d, want 0", calls)
+	}
+}
+
+func TestRunRejectsOutOfRangeOrderedStepIndexesBeforeRequest(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+	}))
+	defer server.Close()
+
+	scene := Scene{Base: server.URL, Steps: []Step{{Path: "/check"}}}
+	if _, err := Run(scene, RunOptions{StepIndexes: []int{2}}); err == nil {
+		t.Fatal("Run error = nil, want out-of-range error")
+	}
+	if calls != 0 {
+		t.Fatalf("target calls = %d, want 0", calls)
+	}
+}
+
+func TestRunUsesAllStepsForEmptyOrderedStepIndexes(t *testing.T) {
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer server.Close()
+
+	scene := Scene{
+		Base:  server.URL,
+		Steps: []Step{{Path: "/first"}, {Path: "/second"}},
+	}
+	result, err := Run(scene, RunOptions{StepIndexes: []int{}})
+	if err != nil || !result.Success {
+		t.Fatalf("result = %+v, err=%v; want all steps to pass", result, err)
+	}
+	if got, want := paths, []string{"/first", "/second"}; len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("request paths = %#v, want %#v", got, want)
+	}
+}

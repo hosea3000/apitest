@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/hosea3000/apitest/internal/apitest"
@@ -107,18 +108,54 @@ func (s *webServer) handleScenarioDetail(w http.ResponseWriter, encodedName stri
 	steps := make([]scenarioStep, 0, len(scene.Steps))
 	for index, step := range scene.Steps {
 		steps = append(steps, scenarioStep{
-			Index:  index + 1,
-			Name:   step.Name,
-			Method: step.EffectiveMethod(),
-			Path:   step.EffectivePath(),
+			Index:         index + 1,
+			Name:          step.Name,
+			Method:        step.EffectiveMethod(),
+			Path:          step.EffectivePath(),
+			Query:         step.Query,
+			Headers:       step.Headers,
+			RemoveHeaders: step.RemoveHeaders,
+			Body:          step.Body,
+			Save:          step.Save,
+			Expect:        step.Expect,
+			Status:        step.Status,
+			Timeout:       step.Timeout,
 		})
 	}
 	writeJSON(w, http.StatusOK, scenarioDetail{
-		Name:  name,
-		Base:  scene.Base,
-		Vars:  scene.Vars,
-		Steps: steps,
+		Name:    name,
+		Base:    scene.Base,
+		Vars:    scene.Vars,
+		Headers: scene.Headers,
+		Steps:   steps,
 	})
+}
+
+func parseStepIndexes(selector string) ([]int, error) {
+	parts := strings.Split(selector, ",")
+	indexes := make([]int, 0, len(parts))
+	seen := make(map[int]struct{}, len(parts))
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			return nil, fmt.Errorf("invalid step list: empty step number")
+		}
+		for _, char := range part {
+			if char < '0' || char > '9' {
+				return nil, fmt.Errorf("invalid step list: %q is not a positive integer", part)
+			}
+		}
+		index, err := strconv.Atoi(part)
+		if err != nil || index < 1 {
+			return nil, fmt.Errorf("invalid step list: %q is not a positive integer", part)
+		}
+		if _, ok := seen[index]; ok {
+			return nil, fmt.Errorf("step %d selected more than once", index)
+		}
+		seen[index] = struct{}{}
+		indexes = append(indexes, index)
+	}
+	return indexes, nil
 }
 
 func (s *webServer) handleRun(w http.ResponseWriter, r *http.Request) {
@@ -138,11 +175,18 @@ func (s *webServer) handleRun(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	result, err := apitest.Run(scene, apitest.RunOptions{
-		Base: request.Base,
-		Vars: request.Vars,
-		Step: request.Step,
-	})
+	options := apitest.RunOptions{Base: request.Base, Vars: request.Vars}
+	if strings.Contains(request.Step, ",") {
+		indexes, err := parseStepIndexes(request.Step)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		options.StepIndexes = indexes
+	} else {
+		options.Step = request.Step
+	}
+	result, err := apitest.Run(scene, options)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
@@ -155,17 +199,26 @@ func (s *webServer) scenarioPath(name string) (string, error) {
 }
 
 type scenarioDetail struct {
-	Name  string            `json:"name"`
-	Base  string            `json:"base"`
-	Vars  map[string]string `json:"vars"`
-	Steps []scenarioStep    `json:"steps"`
+	Name    string            `json:"name"`
+	Base    string            `json:"base"`
+	Vars    map[string]string `json:"vars"`
+	Headers map[string]string `json:"headers"`
+	Steps   []scenarioStep    `json:"steps"`
 }
 
 type scenarioStep struct {
-	Index  int    `json:"index"`
-	Name   string `json:"name"`
-	Method string `json:"method"`
-	Path   string `json:"path"`
+	Index         int                    `json:"index"`
+	Name          string                 `json:"name"`
+	Method        string                 `json:"method"`
+	Path          string                 `json:"path"`
+	Query         map[string]string      `json:"query"`
+	Headers       map[string]string      `json:"headers"`
+	RemoveHeaders []string               `json:"remove_headers"`
+	Body          interface{}            `json:"body"`
+	Save          map[string]string      `json:"save"`
+	Expect        map[string]interface{} `json:"expect"`
+	Status        int                    `json:"status"`
+	Timeout       int                    `json:"timeout"`
 }
 
 type runRequest struct {

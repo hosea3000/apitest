@@ -151,6 +151,12 @@
     }
     .variable-row button:hover { color: var(--text); background: var(--elevated); }
     .button-row { display: flex; gap: 8px; align-items: center; }
+    .scenario-preview {
+      max-height: 600px;
+      overflow-y: auto;
+      margin-top: 12px;
+      padding-right: 4px;
+    }
     .button {
       border: 0;
       border-radius: var(--radius-sm);
@@ -261,26 +267,35 @@
       overflow-wrap: anywhere;
     }
     .diagnostics { color: var(--fail); }
-    .scenario-preview {
-      max-height: 600px;
-      overflow-y: auto;
-      margin-top: 12px;
-      padding-right: 4px;
-    }
-    .preview-row {
+    .config-step-head {
       display: grid;
-      grid-template-columns: 32px 58px minmax(0, 1fr);
-      gap: 8px;
+      grid-template-columns: 32px minmax(0, 1fr);
       align-items: center;
-      padding: 8px 0;
-      border-bottom: 1px solid var(--line);
-      color: var(--muted-strong);
-      font-size: 12px;
+      gap: 8px;
+      padding: 8px;
     }
-    .preview-row:last-child { border-bottom: 0; }
-    .preview-number { color: var(--muted); text-align: right; }
-    .method { color: var(--yellow); font: 600 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-    .preview-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .config-step-toggle {
+      min-width: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 12px;
+      padding: 6px 8px;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+    }
+    .config-step-toggle:hover { background: rgba(255, 255, 255, .03); }
+    .config-step-number { color: var(--muted); text-align: right; font: 500 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .config-step-info { min-width: 0; overflow: hidden; }
+    .config-step-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .config-step-meta { margin-top: 2px; overflow: hidden; color: var(--muted-strong); text-overflow: ellipsis; white-space: nowrap; font: 500 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .config-step-chevron { color: var(--muted); transition: transform .15s ease; }
+    .config-step.open .config-step-chevron { transform: rotate(180deg); }
+    .config-global { padding: 12px; }
+    .config-global pre { max-height: 180px; }
     [hidden] { display: none !important; }
     @media (max-width: 767px) {
       .topbar { height: 56px; padding: 0 16px; }
@@ -292,6 +307,8 @@
       .stats { grid-template-columns: repeat(2, 1fr); }
       .step-head { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
       .step-meta { grid-column: 2 / -1; }
+      .config-step-head { grid-template-columns: 24px minmax(0, 1fr); gap: 4px; }
+      .config-step-toggle { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
       .detail-grid { grid-template-columns: 1fr; }
       .detail-block.full { grid-column: auto; }
       .steps { padding: 12px; }
@@ -346,10 +363,10 @@
         <div class="panel-body">
           <div class="field">
             <label for="step-input">执行步骤</label>
-            <input id="step-input" type="text" placeholder="留空执行全部；序号或名称子串" autocomplete="off">
-            <p class="hint">例如：3，或“登录”。名称匹配可命中多个步骤。</p>
+            <input id="step-input" type="text" placeholder="留空执行全部；多个编号用逗号分隔，如 3,1,2" autocomplete="off">
+            <p class="hint">支持单个编号或名称子串；多个编号按输入顺序执行，不能重复。</p>
+            <div class="scenario-preview" id="scenario-preview"></div>
           </div>
-          <div class="scenario-preview" id="scenario-preview"></div>
           <div class="run-row">
             <button class="button button-primary" id="run-button" type="button">运行场景</button>
             <p class="message" id="config-message" role="status" aria-live="polite"></p>
@@ -448,28 +465,98 @@
       return values;
     }
 
+    function stepLabel(step) {
+      return step.name || '(未命名步骤)';
+    }
+
+    function formatConfigValue(value) {
+      if (value === undefined || value === null || value === '') return '(empty)';
+      if (typeof value === 'string') return value;
+      try { return JSON.stringify(value, null, 2); }
+      catch (_) { return String(value); }
+    }
+
     function renderPreview(steps) {
       preview.replaceChildren();
-      if (!steps || !steps.length) return;
+      const sceneHeaders = state.detail ? state.detail.headers || {} : {};
+      if (Object.keys(sceneHeaders).length) {
+        const defaults = document.createElement('div');
+        defaults.className = 'step config-global';
+        const title = document.createElement('div');
+        title.className = 'detail-title';
+        title.textContent = '场景默认 HEADERS';
+        const content = document.createElement('pre');
+        content.textContent = formatConfigValue(sceneHeaders);
+        defaults.append(title, content);
+        preview.append(defaults);
+      }
+      if (!steps.length) return;
       const label = document.createElement('div');
       label.className = 'section-label';
-      label.textContent = '步骤预览';
+      label.textContent = '步骤预览（全部步骤）';
       preview.append(label);
-      for (const step of steps) {
-        const row = document.createElement('div');
-        row.className = 'preview-row';
-        const number = document.createElement('span');
-        number.className = 'preview-number';
-        number.textContent = String(step.index).padStart(2, '0');
-        const method = document.createElement('span');
-        method.className = 'method';
-        method.textContent = step.method;
-        const path = document.createElement('span');
-        path.className = 'preview-path';
-        path.textContent = `${step.name} · ${step.path}`;
-        row.append(number, method, path);
-        preview.append(row);
+      for (const [position, step] of steps.entries()) {
+        preview.append(renderConfigStep(step, position));
       }
+    }
+
+    function renderConfigStep(step, position) {
+      const article = document.createElement('article');
+      article.className = 'step config-step';
+      const head = document.createElement('div');
+      head.className = 'config-step-head';
+      const number = document.createElement('span');
+      number.className = 'config-step-number';
+      number.textContent = String(step.index || position + 1).padStart(2, '0');
+      const toggle = document.createElement('button');
+      toggle.className = 'config-step-toggle';
+      toggle.type = 'button';
+      toggle.setAttribute('aria-expanded', 'false');
+      const detailsID = `step-config-details-${step.index}`;
+      toggle.setAttribute('aria-controls', detailsID);
+      const info = document.createElement('span');
+      info.className = 'config-step-info';
+      const name = document.createElement('span');
+      name.className = 'config-step-name';
+      name.textContent = stepLabel(step);
+      const meta = document.createElement('span');
+      meta.className = 'config-step-meta';
+      meta.textContent = `场景第 ${step.index} 步 · ${step.method} ${step.path}`;
+      info.append(name, meta);
+      const chevron = document.createElement('span');
+      chevron.className = 'config-step-chevron';
+      chevron.textContent = '⌄';
+      toggle.append(info, chevron);
+      head.append(number, toggle);
+
+      const details = document.createElement('div');
+      details.className = 'step-details config-step-details';
+      details.id = detailsID;
+      details.hidden = true;
+      const content = document.createElement('pre');
+      content.className = 'config-step-content';
+      content.textContent = formatConfigValue({
+        name: step.name,
+        method: step.method,
+        path: step.path,
+        query: step.query,
+        headers: step.headers,
+        remove_headers: step.remove_headers,
+        body: step.body,
+        status: step.status,
+        timeout: step.timeout,
+        expect: step.expect,
+        save: step.save
+      });
+      details.append(content);
+
+      toggle.addEventListener('click', () => {
+        const open = article.classList.toggle('open');
+        toggle.setAttribute('aria-expanded', String(open));
+        details.hidden = !open;
+      });
+      article.append(head, details);
+      return article;
     }
 
     async function loadDetail(name) {
