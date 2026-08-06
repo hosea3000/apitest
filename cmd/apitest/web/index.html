@@ -290,8 +290,8 @@
     .config-step-toggle:hover { background: rgba(255, 255, 255, .03); }
     .config-step-number { color: var(--muted); text-align: right; font: 500 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     .config-step-info { min-width: 0; overflow: hidden; }
-    .config-step-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .config-step-meta { margin-top: 2px; overflow: hidden; color: var(--muted-strong); text-overflow: ellipsis; white-space: nowrap; font: 500 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .config-step-name, .config-step-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .config-step-meta { margin-top: 2px; color: var(--muted-strong); font: 500 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     .config-step-chevron { color: var(--muted); transition: transform .15s ease; }
     .config-step.open .config-step-chevron { transform: rotate(180deg); }
     .config-global { padding: 12px; }
@@ -521,7 +521,7 @@
       name.textContent = stepLabel(step);
       const meta = document.createElement('span');
       meta.className = 'config-step-meta';
-      meta.textContent = `场景第 ${step.index} 步 · ${step.method} ${step.path}`;
+      meta.textContent = `${step.method} ${step.path}`;
       info.append(name, meta);
       const chevron = document.createElement('span');
       chevron.className = 'config-step-chevron';
