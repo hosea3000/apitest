@@ -78,6 +78,36 @@ description: 生成 scene、接口测试场景或 YAML 场景文件。Use when t
 - 场景级 header 只放所有步骤都需要的值；认证 header 在登录后通过模板引用，匿名步骤用 `remove_headers` 明确移除。
 - 复用已有场景的风格，但不要直接复制其中的环境地址、账号、token 或业务断言作为新接口事实。
 
+## 断言写法速查
+
+`expect` 的 key 使用 JSON 对象点路径，例如 `data.user.email`；不支持数组下标。字段值可以直接写标量，也可以写操作符 map。一个字段配置多个操作符时，所有操作符都必须通过。
+
+```yaml
+expect:
+  code: 200
+  data.name:
+    type: string
+  data.id:
+    type: number
+    gt: 0
+  data.token:
+    not_empty: true
+    type: string
+    contains: "Bearer"
+  data.items:
+    type: array
+    length: 2
+```
+
+- `type`：检查 `string`、`number`、`bool`、`array`、`object` 或 `null`。
+- `not_empty: true`：检查非空；`null`、`""`、`0`、`false`、空数组和空对象都视为空。
+- `contains`：字符串包含子串，或数组包含指定元素。
+- `length`：检查字符串长度、数组元素数或对象字段数。
+- `eq`、`=`、`==`：相等；`ne`、`!=`：不相等。
+- `gt`、`gte`、`lt`、`lte`：数值大于、大于等于、小于和小于等于。
+
+模板用在断言参数中时必须加引号，例如 `contains: "{{host}}"`。不稳定字段优先使用 `not_empty`、`type`、`length`、`contains` 或数值范围，不要写死随机 token、时间和 ID。响应字段不存在、类型不匹配、包含判断失败或未知操作符都会使 step 失败。
+
 ## 文件策略
 
 - 用户指定路径时写入该路径；否则按仓库约定写入 `scenarios/<主题>.yml`。

@@ -266,6 +266,45 @@ steps:                               # 一组按序执行的接口调用
 
 当前运行器没有生效的 YAML 超时配置；未传入自定义 HTTP 客户端时，单次 HTTP 客户端超时为 10 秒。
 
+### 请求字段写法
+
+一个步骤可以同时配置查询参数、请求 Header、请求体、状态码校验、响应断言和变量保存：
+
+```yaml
+steps:
+  - name: 创建用户
+    method: POST
+    path: /users/{{userId}}
+    query:
+      source: api-test
+      dryRun: "true"
+    headers:
+      X-Trace-ID: "{{traceId}}"
+      Content-Type: application/json
+    remove_headers:
+      - Authorization
+    body:
+      name: test-user
+      roles:
+        - reader
+        - tester
+    status: 201
+    expect:
+      id:
+        type: number
+        gt: 0
+    save:
+      id: userId
+```
+
+- `method` 省略时为 `GET`；`path` 会自动补充开头的 `/`。
+- `query` 是字符串 map；值支持模板，空格按 `%20` 编码。
+- `headers` 可写在场景顶层或步骤内；步骤级 Header 覆盖同名场景级 Header。
+- `remove_headers` 在 Header 合并后执行，名称不区分大小写。
+- `body` 支持对象、数组、字符串、数字、布尔值和 `null`，最终序列化为 JSON。
+- `status` 大于 `0` 时精确检查 HTTP 状态码；省略或写 `0` 时不检查状态码。
+- `save` 左侧写响应字段路径，右侧写变量名，成功后供后续步骤引用。
+
 ## 7. 变量和模板
 
 模板只有字符串替换，不支持表达式：
@@ -312,7 +351,9 @@ steps:
 
 ## 8. 断言
 
-`expect` 的字段名使用点路径，例如 `data.user.email`。当前只按 JSON 对象字段查找，不支持数组下标。
+`expect` 的 key 是响应 JSON 的点路径，例如 `data.user.email`。当前只按 JSON 对象字段查找，不支持数组下标，例如 `items[0].id` 不会被解析。
+
+每个断言字段有两种写法：直接写值表示精确匹配；写成操作符 map 表示按操作符检查。一个步骤中的所有字段、一个字段中的所有操作符都必须通过。
 
 ### 标量精确匹配
 
@@ -320,14 +361,114 @@ steps:
 expect:
   code: 200
   message: ok
+  enabled: true
   data.email: "{{email}}"
+  data.deletedAt: null
 ```
 
-数字按数值比较，不要求响应和 YAML 使用完全相同的数字表示。
+数字按数值比较，不要求响应和 YAML 使用完全相同的数字表示；例如响应中的 `200` 可以匹配 YAML 中的 `"200"`。
 
-### 操作符
+### 判断类型 `type`
 
-一个字段可以同时配置多个操作符：
+`type` 用于检查响应值类型，参数只能是 `string`、`number`、`bool`、`array`、`object` 或 `null`：
+
+```yaml
+expect:
+  data.name:
+    type: string
+  data.id:
+    type: number
+  data.enabled:
+    type: bool
+  data.items:
+    type: array
+  data.profile:
+    type: object
+  data.deletedAt:
+    type: null
+```
+
+### 判断非空 `not_empty`
+
+`not_empty: true` 要求值不是空值。以下值都会被视为空：`null`、空字符串、数字 `0`、布尔值 `false`、空数组和空对象。
+
+```yaml
+expect:
+  data.token:
+    not_empty: true
+  data.items:
+    not_empty: true
+```
+
+### 判断包含 `contains`
+
+- 如果响应值是字符串，判断是否包含指定子串。
+- 如果响应值是数组，判断数组中是否存在与参数相等的元素。
+
+```yaml
+expect:
+  message:
+    contains: success
+  data.tags:
+    contains: smoke
+  data.token:
+    contains: "Bearer"
+```
+
+模板作为 `contains` 参数时必须加引号：
+
+```yaml
+expect:
+  data.url:
+    contains: "{{host}}"
+```
+
+### 判断长度 `length`
+
+`length` 检查字符串长度、数组元素数量或对象字段数量：
+
+```yaml
+expect:
+  message:
+    length: 5
+  data.items:
+    length: 2
+  data.user:
+    length: 3
+```
+
+### 相等和不相等
+
+`eq`、`=`、`==` 都表示相等；`ne`、`!=` 表示不相等。数字比较按数值进行。
+
+```yaml
+expect:
+  code:
+    eq: 200
+  message:
+    ne: error
+  data.kind:
+    "==": normal
+```
+
+### 数值比较
+
+`gt`、`gte`、`lt`、`lte` 分别表示大于、大于等于、小于、小于等于。响应值和参数都必须能转换为数字：
+
+```yaml
+expect:
+  code:
+    gte: 200
+    lt: 300
+  data.score:
+    gt: 0
+  data.retryCount:
+    lte: 3
+```
+
+### 组合多个操作符
+
+同一个响应字段可以同时检查类型、非空、包含和长度：
 
 ```yaml
 expect:
@@ -335,23 +476,14 @@ expect:
     not_empty: true
     type: string
     contains: "Bearer"
+    length: 36
   data.items:
     type: array
+    not_empty: true
     length: 2
-  code:
-    gte: 200
-    lt: 300
 ```
 
-| 操作符 | 作用 |
-|---|---|
-| `not_empty` | 非空。`nil`、空字符串、`0`、`false`、空数组和空对象都视为空。 |
-| `type` | 类型检查：`string`、`number`、`bool`、`array`、`object`、`null`。 |
-| `contains` | 字符串包含子串，或数组包含指定元素。 |
-| `length` | 检查字符串长度、数组元素数或对象字段数。 |
-| `eq`、`=`、`==` | 相等。 |
-| `ne`、`!=` | 不相等。 |
-| `gt`、`gte`、`lt`、`lte` | 数值大于、大于等于、小于、小于等于。 |
+未知操作符会使步骤失败；断言路径不存在、类型不匹配、包含内容不存在或数值比较失败时，结果中会记录具体诊断。
 
 请求完成后，如果响应不是可解析的 JSON，步骤会失败。也就是说，即使只配置了 `status`，当前运行器仍要求响应体能按 JSON 读取；空响应体或纯文本响应不能作为成功结果处理。
 
