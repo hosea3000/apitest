@@ -294,8 +294,6 @@
     .config-step-meta { margin-top: 2px; color: var(--muted-strong); font: 500 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     .config-step-chevron { color: var(--muted); transition: transform .15s ease; }
     .config-step.open .config-step-chevron { transform: rotate(180deg); }
-    .config-global { padding: 12px; }
-    .config-global pre { max-height: 180px; }
     [hidden] { display: none !important; }
     @media (max-width: 767px) {
       .topbar { height: 56px; padding: 0 16px; }
@@ -478,18 +476,6 @@
 
     function renderPreview(steps) {
       preview.replaceChildren();
-      const sceneHeaders = state.detail ? state.detail.headers || {} : {};
-      if (Object.keys(sceneHeaders).length) {
-        const defaults = document.createElement('div');
-        defaults.className = 'step config-global';
-        const title = document.createElement('div');
-        title.className = 'detail-title';
-        title.textContent = '场景默认 HEADERS';
-        const content = document.createElement('pre');
-        content.textContent = formatConfigValue(sceneHeaders);
-        defaults.append(title, content);
-        preview.append(defaults);
-      }
       if (!steps.length) return;
       const label = document.createElement('div');
       label.className = 'section-label';
